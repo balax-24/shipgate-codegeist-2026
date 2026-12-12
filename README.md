@@ -28,8 +28,11 @@
 
 ---
 
-## Immediate Next Steps (Production & Submission)
+## Immediate Next Steps (Submission & Demo)
 
-1. Promote to production when ready for public sharing (`forge deploy -e production` + `forge install --upgrade -e production`), then enable **App Sharing** in the Developer Console to generate your public **Forge App Installation Link** for Devpost.
-2. Seed a clean `SHIP` + `ADR-014` demo flow on your Rovo-enabled demo site (`one-atlas-emav.atlassian.net`) for your < 5-minute YouTube recording, following [05-JUDGING-DEMO-AND-SUBMISSION-PLAYBOOK.md](docs/05-JUDGING-DEMO-AND-SUBMISSION-PLAYBOOK.md).
-3. Submit to **Codegeist 2026** on Devpost before **December 22, 2026, at 12:00 PM PST** (**December 23, 1:30 AM IST**).
+- **GitHub Repository:** `https://github.com/balax-24/shipgate-codegeist-2026`
+- **Public Forge Installation Link (Jira + Confluence):**
+  `https://developer.atlassian.com/console/install/0e1ba1bb-0e4f-43ff-87e1-969f6238fbbd?signature=AYABeGLg8jElhXlHFhtfc8iAEKsAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBPjRzTK7uzneurKBRBmHMfAAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDGwe2Nkz6PpYkwaTrAIBEIA7paKnJKeaDsJ9kFZPXSjs92B66aqzgF0QM%2BnfuNigUCy1xtgJTh8%2Fbq0xb66M0IxemLaP9lf7iVJy%2FzYAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgHN7ko4wqVSmJmtPlSdPgBwAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMbsaCdpbTCByUXeK8AgEQgDvpMjY%2B3dAeI2di1ZZxBIWojwV41Kcs012dmKMGQNSgBve5tJ52mpWxQnIOQ9308Ie9BPAMo47BllIC9wAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEATerbegHcD8h%2B3EQEDgfBhcAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAxMG8DWfUr%2FxZCH0ekCARCAO8en7Q2XmCdoU2iV5QzYQA7Mxf7Sk3mY4sLl1AKJnTE%2BkqVTgd39Xu8pDuxjuJEi15Id46B8LdYdD8HOAgAAAAAMAAAQAAAAAAAAAAAAAAAAAGvG4O2Lh5uXf%2FonVB%2BUDcz%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADKh5RZ3jLoYMgPBvCJcoQ8DmqaC6wx6pgoQ%2B%2BgNwQxni0BI8BGruUahVlTt06QDcy9xvK%2B6vKnH%2BiMzzu6Zk%2FeWFLE%3D&product=jira&product=confluence`
+
+1. Record your < 5-minute YouTube demo on `https://one-atlas-emav.atlassian.net` following [05-JUDGING-DEMO-AND-SUBMISSION-PLAYBOOK.md](docs/05-JUDGING-DEMO-AND-SUBMISSION-PLAYBOOK.md).
+2. Submit on **Codegeist 2026** Devpost before **December 22, 2026, at 12:00 PM PST** (**December 23, 1:30 AM IST**).
