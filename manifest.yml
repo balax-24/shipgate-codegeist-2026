@@ -1,0 +1,216 @@
+app:
+  id: ari:cloud:ecosystem::app/0e1ba1bb-0e4f-43ff-87e1-969f6238fbbd
+  runtime:
+    name: nodejs22.x
+  rovo:
+    tag: shipgate
+    description: Compile Teamwork Graph context via MCP and enforce release confidence gates in Jira.
+    keywords:
+      - mcp
+      - rovo
+      - release-confidence
+      - context
+      - software-teams
+
+modules:
+  jira:issuePanel:
+    - key: shipgate-issue-panel
+      resource: issue-panel-ui
+      resolver:
+        function: ui-resolver
+      render: native
+      title: ShipGate Context & Confidence
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+
+  jira:projectPage:
+    - key: shipgate-project-board
+      resource: project-board-ui
+      resolver:
+        function: ui-resolver
+      render: native
+      title: ShipGate Release Confidence
+
+  rovo:agent:
+    - key: shipgate-reviewer-agent
+      name: ShipGate Reviewer
+      description: >
+        Audits Jira issues against linked Confluence ADRs and Teamwork Graph
+        context, identifies missing acceptance criteria, and verifies release
+        readiness.
+      prompt: |
+        You are ShipGate Reviewer, an elite staff-engineer release-readiness and context-auditing agent inside Atlassian Jira and Confluence.
+        Your mission aligns with "Build with Context. Ship with Confidence.":
+        1. Before implementation begins, call `get-issue-build-context` to inspect a Jira issue's description, acceptance criteria, parent Epic, linked Confluence ADRs/specs, and blockers. Flag any missing acceptance criteria or unresolved blockers.
+        2. During or after implementation, use `check-adr-compliance` to verify that proposed or completed changes respect linked Confluence Architecture Decision Records (ADRs) and requirements.
+        3. When the user supplies test or implementation evidence, call `verify-ship-readiness` to compute and persist the official Ship Confidence Score (0-100) and Gate Status (`READY TO SHIP`, `NEEDS REVIEW`, or `BLOCKED`).
+        4. For sprint-wide triage, call `list-sprint-ready-issues` to surface blocked or low-confidence tickets.
+        Always respond with clear, structured bullet points citing exact issue keys, scores, missing items, and next actions. Never invent test results or ADR approvals.
+      conversationStarters:
+        - "Audit this issue's build context and acceptance criteria"
+        - "Which issues in this project are ready to ship?"
+        - "Check if this implementation complies with linked ADRs"
+        - "Verify ship readiness for this ticket"
+      actions:
+        - get-issue-build-context
+        - list-sprint-ready-issues
+        - check-adr-compliance
+        - analyze-code-diff
+        - verify-ship-readiness
+
+  rovo:skill:
+    - key: shipgate-context-skill
+      source:
+        dir: skills/shipgate-context-skill
+      dependencies:
+        tools:
+          - get-issue-build-context
+          - list-sprint-ready-issues
+          - check-adr-compliance
+          - analyze-code-diff
+          - verify-ship-readiness
+
+  rovo:mcp:
+    - key: shipgate-mcp-server
+      name: ShipGate MCP Server
+      tools:
+        - get-issue-build-context
+        - list-sprint-ready-issues
+        - check-adr-compliance
+        - analyze-code-diff
+        - verify-ship-readiness
+
+  action:
+    - key: get-issue-build-context
+      name: Get Issue Build Context
+      function: fn-get-context
+      actionVerb: GET
+      description: >
+        Compile an AI-ready implementation brief for a Jira issue using Teamwork
+        Graph, including acceptance criteria, parent Epic, linked Confluence
+        ADRs/specs, and blockers.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: The Jira issue key (e.g., SHIP-1).
+
+    - key: list-sprint-ready-issues
+      name: List Sprint Ready Issues
+      function: fn-list-sprint-issues
+      actionVerb: GET
+      description: >
+        List issues in a Jira project along with their ShipGate Context
+        Completeness and Ship Confidence scores.
+      inputs:
+        projectKey:
+          title: Project Key
+          type: string
+          required: true
+          description: The Jira project key (e.g., SHIP).
+
+    - key: check-adr-compliance
+      name: Check ADR Compliance
+      function: fn-check-adr
+      actionVerb: GET
+      description: >
+        Compare a proposed or completed implementation summary against linked
+        Confluence Architecture Decision Records (ADRs) and specs for a Jira
+        issue.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: The Jira issue key.
+        implementationSummary:
+          title: Implementation Summary
+          type: string
+          required: true
+          description: Summary of code changes, architecture choices, or diff.
+
+    - key: analyze-code-diff
+      name: Analyze Code Diff
+      function: fn-analyze-diff
+      actionVerb: GET
+      description: >
+        Analyze a git diff or list of changed code snippets against a Jira issue's
+        Acceptance Criteria, Confluence ADRs, and security hygiene checks.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: The Jira issue key.
+        diffText:
+          title: Git Diff or Code Summary
+          type: string
+          required: true
+          description: Unified git diff or detailed code change summary.
+
+    - key: verify-ship-readiness
+      name: Verify Ship Readiness
+      function: fn-verify-readiness
+      actionVerb: UPDATE
+      description: >
+        Evaluate acceptance criteria and test evidence for a Jira issue, compute
+        a Ship Confidence score (0-100), and persist the gate status in Jira.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: The Jira issue key.
+        evidenceSummary:
+          title: Evidence Summary
+          type: string
+          required: true
+          description: Summary of implemented behavior and verified acceptance criteria.
+        testsPassed:
+          title: Tests Passed
+          type: boolean
+          required: true
+          description: Whether automated unit/integration tests passed.
+
+  trigger:
+    - key: shipgate-specdrift-trigger
+      function: fn-specdrift-trigger
+      events:
+        - avi:jira:updated:issue
+        - avi:confluence:updated:page
+
+  function:
+    - key: ui-resolver
+      handler: resolvers/ui.handler
+    - key: fn-get-context
+      handler: actions/getContext.run
+    - key: fn-list-sprint-issues
+      handler: actions/listSprintIssues.run
+    - key: fn-check-adr
+      handler: actions/checkAdr.run
+    - key: fn-analyze-diff
+      handler: actions/analyzeDiff.run
+    - key: fn-verify-readiness
+      handler: actions/verifyReadiness.run
+    - key: fn-specdrift-trigger
+      handler: triggers/specDrift.run
+
+resources:
+  - key: issue-panel-ui
+    path: src/frontend/issue-panel.jsx
+  - key: project-board-ui
+    path: src/frontend/project-board.jsx
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:confluence-content.all
+    - read:confluence-content.summary
+    - read:confluence-space.summary
+    - read:page:confluence
+    - read:graph:issue:jira
+    - read:graph:page:confluence
+    - read:graph:user:atlassian
+    - read:graph:team:atlassian
+    - storage:app
