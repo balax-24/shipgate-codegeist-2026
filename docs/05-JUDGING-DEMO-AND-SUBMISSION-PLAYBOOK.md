@@ -1,0 +1,73 @@
+# 05 — Judging, Demo Video & Devpost Submission Playbook
+
+> **Goal:** Make it effortless for Codegeist 2026 judges to understand **ShipGate** in 30 seconds, see all 4 winning capabilities working **live** in under 5 minutes, and test it on their own site in under 3 minutes.
+
+---
+
+## 1. < 5-Minute YouTube Demo Script (Target: 4:10)
+
+> **Rules Check:** < 5 minutes, Public or Unlisted on YouTube, live working app in Jira/Confluence/Rovo/MCP, English audio or subtitles, **no** copyrighted music or unauthorized third-party trademarks.
+
+### **0:00 – 0:35 | The Hook & Theme**
+- **Visual:** Split-screen or clean slide → transition straight into live Jira Cloud.
+- **Narration:** *"AI coding agents write code 3× faster—but engineering teams are shipping with less confidence than ever, because critical context is trapped across Jira tickets, parent Epics, and Confluence ADRs. Meet **ShipGate**: built on Atlassian Forge to help software teams **Build with Context and Ship with Confidence**."*
+
+### **0:35 – 1:30 | Act 1: Build with Context (Teamwork Graph + Jira Issue Panel)**
+- **Visual:** Open Jira issue `SHIP-1` ("Implement OAuth Token Rotation"). Open the **ShipGate Context & Confidence** panel. Click **"Compile Context"**.
+- **Narration:** *"Using the **Atlassian Teamwork Graph API**, ShipGate traverses this issue's parent Epic, linked Confluence Architecture Decision Records, and blocking bugs in one pass—giving it a Context Completeness Score of 95/100 and compiling an AI-ready Implementation Brief."*
+
+### **1:30 – 2:25 | Act 2: Live MCP & Diff Guardrails (`rovo:mcp` + `rovo:skill` + `analyze-code-diff`)**
+- **Visual:** Switch to Cursor / Claude / Rovo Studio connected to **ShipGate MCP Server**. Run `get_issue_build_context` on `SHIP-1`, then intentionally test `analyze_code_diff` with a diff that stores tokens in `localStorage`—watch ShipGate flag `[SEC-LOCALSTORAGE]` against `ADR-014`!
+- **Narration:** *"Through Forge's **`rovo:mcp`** and **`rovo:skill`** modules, the developer's AI coding agent pulls that Teamwork Graph brief directly into the IDE—and `analyze_code_diff` catches an ADR-014 `localStorage` security violation before a PR is ever opened."*
+
+### **2:25 – 3:15 | Act 3: Ship with Confidence (Live Jira Comment, Label Sync & Rovo Agent)**
+- **Visual:** Fix the code to use `HttpOnly` cookies, run `verify_ship_readiness` via MCP with test evidence, and reload Jira `SHIP-1`: Ship Confidence jumps to **100/100 (`READY TO SHIP`)**, a **ShipGate Release Gate Report** comment is automatically posted, and the **`shipgate-ready`** label is synced! Then open **Rovo Chat** and ask **ShipGate Reviewer** (`rovo:agent`): *"List sprint ready issues for SHIP"*.
+- **Narration:** *"Once tests pass, `verify_ship_readiness` updates the Jira Confidence Gate, posts a structured Gate Report comment, and syncs the `shipgate-ready` label. Plus, automated Forge triggers watch for Jira or Confluence edits to flag **SpecDrift** automatically."*
+
+### **3:15 – 4:00 | Act 4: Sprint Release Confidence Board (`jira:projectPage`) & Startup Vision**
+- **Visual:** Open the **ShipGate Release Confidence** project page showing the **5 KPI cards**, **DonutChart** (Release Gate Breakdown), **BarChart** (Context vs. Ship Confidence), and filtered table (`SHIP-1` `READY TO SHIP`, `SHIP-2` `NEEDS REVIEW`, `SHIP-3` `BLOCKED`).
+- **Narration:** *"Finally, the **Sprint Release Confidence Board** gives Engineering Managers live charts, drift alerts, and one-click sprint readiness across every ticket. ShipGate runs 100% serverless on Atlassian Forge (`Runs on Atlassian` eligible)—ready for the Atlassian Marketplace today."*
+
+---
+
+## 2. Devpost Submission Copy Template
+
+### **Project Name**
+**ShipGate** — *AI Context Compiler & Release Confidence Gate for Atlassian*
+
+### **Elevator Pitch (200 chars)**
+ShipGate compiles Teamwork Graph context for AI coding agents via `rovo:mcp` and enforces Rovo-powered release confidence gates directly inside Jira.
+
+### **Categories & Bonus Prizes to Select**
+- **Main Track:** Apps for Software Teams
+- **Bonus Categories:**
+  - Best MCP App
+  - Best Rovo Agent
+  - Best Teamwork Graph Integration
+  - Best Marketplace Published App *(if published in time)*
+
+### **What It Does / How We Built It (Structure)**
+1. **Inspiration:** AI coding tools accelerate implementation, but lack Atlassian context and release verification.
+2. **What It Does:**
+   - **Teamwork Graph Context Compiler:** Aggregates Issue + Epic + Confluence ADRs + Blockers.
+   - **ShipGate MCP Server (`rovo:mcp`):** Exposes 4 live tools (`get_issue_build_context`, `list_sprint_ready_issues`, `check_adr_compliance`, `verify_ship_readiness`) to IDE agents and Rovo Studio.
+   - **ShipGate Reviewer (`rovo:agent`):** Conversational spec auditor & release readiness assistant.
+   - **Jira Issue Panel & Sprint Confidence Board:** Live scores, AC checklists, and audit trail stored in Forge KVS.
+3. **Architecture:** 100% Atlassian Forge (`nodejs22.x`, UI Kit, `@forge/api`, `requestTeamworkGraph`, `@forge/kvs`).
+
+---
+
+## 3. Judge Setup & Testing Instructions (3-Minute Quickstart)
+
+Include this exact section on Devpost so judges can verify your app effortlessly:
+
+1. **Install the App:** Click the provided **Forge App Installation Link** and install ShipGate onto your Atlassian Cloud test site (Jira + Confluence).
+2. **Create Sample Data (1 min):**
+   - Create a Jira Software issue with a description and a bulleted **Acceptance Criteria** list.
+   - Optionally link a Confluence page (e.g., an ADR or spec) to the Jira issue.
+3. **Test the Jira Issue Panel:** Open the issue → click **ShipGate Context & Confidence** → click **Compile Context** to view the Context Score and AI Build Brief.
+4. **Test the Rovo Agent:** Open **Rovo Chat** → select **ShipGate Reviewer** → click *"Audit this issue's build context and acceptance criteria"*.
+5. **Test the MCP Server (`rovo:mcp`):**
+   - In **Atlassian Administration → Apps → Connected Apps → ShipGate**, set **Expose tools to MCP-compatible apps** to **Enabled**.
+   - In **Rovo Studio → Tools** or any MCP client connected to `https://mcp.atlassian.com/v2/mcp` (Cursor, Claude, Antigravity), invoke `get_issue_build_context` and `verify_ship_readiness` on your issue key, then refresh the Jira Issue Panel to see the **Ship Confidence Score** update live.
+6. **Test the Sprint Board:** In the Jira project sidebar, open **ShipGate Release Confidence** to view the project-wide readiness board.
