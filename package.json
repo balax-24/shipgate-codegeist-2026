@@ -1,0 +1,20 @@
+{
+  "name": "shipgate",
+  "version": "1.0.0",
+  "description": "ShipGate — AI Context Compiler & Release Confidence Gate for Atlassian Forge (Rovo + MCP + Teamwork Graph)",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "lint": "forge lint",
+    "deploy": "forge deploy",
+    "install:site": "forge install"
+  },
+  "dependencies": {
+    "@forge/api": "^8.6.0",
+    "@forge/bridge": "^7.5.0",
+    "@forge/kvs": "^2.1.4",
+    "@forge/react": "^12.6.1",
+    "@forge/resolver": "^2.0.2",
+    "react": "^18.2.0"
+  }
+}
