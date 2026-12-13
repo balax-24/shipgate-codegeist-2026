@@ -11,11 +11,12 @@ ShipGate is built **100% natively on Atlassian Forge** (`nodejs22.x`). All compu
 - **Zero External Servers / Zero Egress:** ShipGate defines no external backend servers and declares zero external egress URLs. Your Jira issues, Confluence pages, and diffs never leave Atlassian Cloud.
 - **User-Scoped Permissions (`asUser()`):** Every Jira REST, Confluence REST, and Teamwork Graph API call executes strictly under the invoking user's Atlassian account and respects all workspace permissions and ACLs.
 
-## 2. Data Stored
-ShipGate stores only operational metadata per site inside **Forge Key-Value Storage (`@forge/kvs`)**, tenant-isolated by Atlassian:
-- Issue readiness scores (`contextScore`, `confidenceScore`, `gateStatus`), extracted Acceptance Criteria checklist status, ADR compliance flags, and the last 20 audit events per tracked issue.
-- Page-to-issue mapping keys (`page:<pageId>:issues`) to detect SpecDrift when a linked Confluence specification is updated.
-- No passwords, API tokens, or personal payment details are collected or stored.
+## 2. Data Stored in Forge KVS
+ShipGate persists per-tenant operational state inside **Forge Key-Value Storage (`@forge/kvs`)**, isolated per Atlassian Cloud site:
+- **Issue Gate State (`issue:<issueKey>:state`):** Context Completeness and Ship Confidence scores, Gate Status, extracted Acceptance Criteria checklist and reviewer confirmations, ADR compliance findings, diff analysis summaries, SpecDrift flags/reasons, verification evidence summaries, timestamps, and the compiled AI Build Brief (which contains excerpts of the Jira issue summary, description, Acceptance Criteria, and linked Confluence ADR/spec titles and versions).
+- **Issue Audit Trail (`issue:<issueKey>:audit`):** Up to the last 20 verification, context-sync, diff-analysis, and SpecDrift events per issue.
+- **Index Keys (`projidx:<projectKey>:<issueKey>`, `pageidx:<pageId>:<issueKey>`):** Per-issue and per-Confluence-page index keys used to render the Sprint Release Confidence Board and detect SpecDrift when linked Confluence pages change.
+- **What Is NOT Stored:** ShipGate does not collect or store passwords, API tokens, or personal payment details.
 
 ## 3. Data Retention & Deletion
 All stored data resides within your site's Forge storage tenant. Uninstalling ShipGate from your Atlassian site removes access immediately, and site administrators can clear or uninstall app data at any time through Atlassian Administration.

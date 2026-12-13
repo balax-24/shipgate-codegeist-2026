@@ -21,7 +21,7 @@ Install **ShipGate** directly onto any Atlassian Cloud site (Jira + Confluence):
 
 ## Why ShipGate?
 
-AI coding assistants (Cursor, Claude, Antigravity, Rovo Dev) write code 3× faster—but **engineering teams are shipping with less confidence than ever** because of two broken handoffs:
+AI coding assistants write code faster than ever—but **engineering teams are shipping with less confidence** because of two broken handoffs:
 
 1. **The Context Gap ("Garbage Context In"):** Critical rules live scattered across Jira tickets, parent Epics, blocking issues, and linked Confluence Architecture Decision Records (ADRs). Developers paste half a ticket into an IDE, and AI generates code that violates architectural guardrails or misses Acceptance Criteria.
 2. **The Confidence Black Hole ("Blind Shipping"):** After implementation, Tech Leads and PMs lack a structured, auditable gate confirming every Acceptance Criterion was met, linked ADRs were respected, and specifications didn't drift mid-sprint.
@@ -59,14 +59,24 @@ flowchart LR
 
 ---
 
+## Live Screenshots
+
+### Sprint Release Confidence Board & Rovo Chat (`ShipGate Reviewer`)
+![ShipGate Sprint Release Confidence Board and Rovo Chat](docs/screenshots/release-board-and-rovo.png)
+
+### Rovo Studio (`rovo:skill` — `shipgate-context-skill`)
+![ShipGate Rovo Skill in Rovo Studio](docs/screenshots/rovo-studio-skill.png)
+
+---
+
 ## Core Features & Forge Modules
 
 | Capability | Forge Module / API | What It Does |
 | :--- | :--- | :--- |
-| **MCP Tool Server** | `rovo:mcp` | Exposes 5 structured tools to Rovo Studio and external MCP clients (`https://mcp.atlassian.com/v2/mcp`) |
+| **MCP Tool Server** | `rovo:mcp` | Exposes 5 structured tools to Rovo Studio and external MCP clients (`https://mcp.atlassian.com/forge/0e1ba1bb-0e4f-43ff-87e1-969f6238fbbd`) |
 | **Rovo Agent** | `rovo:agent` (`ShipGate Reviewer`) | Audits issue readiness, checks ADR compliance, verifies release confidence, and triages sprints in Rovo Chat |
-| **Reusable Rovo Skill** | `rovo:skill` (`shipgate-context-skill`) | Packages ShipGate's 4-step workflow ([`SKILL.md`](skills/shipgate-context-skill/SKILL.md)) for custom Rovo Studio agents |
-| **Teamwork Graph Context** | `asUser().requestTeamworkGraph` | Queries `jiraWorkItem`, `jiraWorkItemLinkedExternalPullRequests`, and `search` with user-scoped ACLs |
+| **Reusable Rovo Skill** | `rovo:skill` (`shipgate-context-skill`) | Attached to `ShipGate Reviewer` (`skills: [shipgate-context-skill]`) and packaged in [`SKILL.md`](skills/shipgate-context-skill/SKILL.md) |
+| **Teamwork Graph Context** | `asUser().requestTeamworkGraph` | Queries `jiraWorkItemHierarchy`, `jiraWorkItemLinkedExternalPullRequests` (`ExternalPullRequest`), and `confluencePageOwners` with user-scoped ACLs and explicit error logging |
 | **Automated SpecDrift** | `trigger` (`avi:jira:updated:issue`, `avi:confluence:updated:page`) | Flags `SPEC DRIFT` and applies a `-20` confidence penalty whenever specs/ADRs change after verification (ignoring noisy status/label updates) |
 | **Jira Gate Sync** | `write:jira-work` (`jiraPublisher.js`) | Automatically posts an ADF **ShipGate Release Gate Report** comment and syncs `shipgate-ready` / `shipgate-review` / `shipgate-blocked` labels |
 | **Jira Issue Panel** | `jira:issuePanel` (UI Kit 2) | Dual KPI `ProgressBar`s, `TagGroup`, Teamwork Graph lineage view, Copy-Ready IDE MCP Prompt, Git Diff analyzer, and Audit log |
@@ -79,8 +89,8 @@ flowchart LR
 | `get-issue-build-context` | `GET` | Compiles Jira issue, Acceptance Criteria, parent Epic, Teamwork Graph links, Confluence ADRs, and blockers into an AI Build Brief |
 | `list-sprint-ready-issues` | `GET` | Lists up to 25 project issues with their Context Scores, Ship Confidence Scores, Gate Statuses, and SpecDrift flags |
 | `check-adr-compliance` | `GET` | Evaluates an implementation summary against extracted normative rules (`must not`, `never`, `must use`) from linked Confluence ADRs |
-| `analyze-code-diff` | `GET` | Parses a unified `git diff` for changed files, test signals, AC coverage, ADR compliance, and security checks (`SEC-LOCALSTORAGE`, secrets, TLS, `eval`) |
-| `verify-ship-readiness` | `UPDATE` | Scores AC evidence + tests + ADR status, persists Gate Status in Forge KVS, and publishes the Jira Gate Report comment & `shipgate-*` label |
+| `analyze-code-diff` | `GET` | Parses added lines (`+...`) of a unified `git diff` for changed files, test signals, AC coverage, ADR conflicts, and security checks (`SEC-LOCALSTORAGE`, secrets, TLS, `eval`) |
+| `verify-ship-readiness` | `UPDATE` | Scores AC evidence + human confirmations + tests + ADR status, saves Gate Status in Forge KVS, and optionally posts a Jira comment & label once confirmed (`postToJira: true`) |
 
 ---
 
@@ -121,14 +131,13 @@ ShipGate uses transparent, deterministic scoring defined in [`src/services/scori
 
 1. **Install ShipGate:** Open the **[Public Forge Installation Link](https://developer.atlassian.com/console/install/0e1ba1bb-0e4f-43ff-87e1-969f6238fbbd?signature=AYABeGLg8jElhXlHFhtfc8iAEKsAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBPjRzTK7uzneurKBRBmHMfAAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDGwe2Nkz6PpYkwaTrAIBEIA7paKnJKeaDsJ9kFZPXSjs92B66aqzgF0QM%2BnfuNigUCy1xtgJTh8%2Fbq0xb66M0IxemLaP9lf7iVJy%2FzYAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgHN7ko4wqVSmJmtPlSdPgBwAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMbsaCdpbTCByUXeK8AgEQgDvpMjY%2B3dAeI2di1ZZxBIWojwV41Kcs012dmKMGQNSgBve5tJ52mpWxQnIOQ9308Ie9BPAMo47BllIC9wAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEATerbegHcD8h%2B3EQEDgfBhcAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAxMG8DWfUr%2FxZCH0ekCARCAO8en7Q2XmCdoU2iV5QzYQA7Mxf7Sk3mY4sLl1AKJnTE%2BkqVTgd39Xu8pDuxjuJEi15Id46B8LdYdD8HOAgAAAAAMAAAQAAAAAAAAAAAAAAAAAGvG4O2Lh5uXf%2FonVB%2BUDcz%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADKh5RZ3jLoYMgPBvCJcoQ8DmqaC6wx6pgoQ%2B%2BgNwQxni0BI8BGruUahVlTt06QDcy9xvK%2B6vKnH%2BiMzzu6Zk%2FeWFLE%3D&product=jira&product=confluence)** and install onto both **Jira** and **Confluence** on a Rovo-enabled Atlassian Cloud test site.
 2. **Enable MCP Tool Exposure (Admin):** In **Atlassian Administration → Apps → Connected Apps → ShipGate**, set **Expose tools to MCP-compatible apps** to **Enabled**.
-3. **Seed a Ticket + Confluence ADR (1 min):**
-   - Publish a Confluence page (e.g., `ADR-014`) with a rule like `Services must not store raw refresh tokens in localStorage.`
-   - Create a Jira issue with a description + bulleted `Acceptance Criteria:` section, and link the Confluence page.
+3. **Try Instantly with 1 Click (No Manual Setup Required):**
+   - Open **ShipGate Release Confidence** in the Jira project sidebar and click **Try a Sample Preview** (instant interactive sprint demo) or **Create Sample Jira Issue** (seeds a real Acceptance-Criteria ticket in your project).
+   - Or manually publish a Confluence ADR (e.g., `ADR-014`: `Services must not store raw refresh tokens in localStorage.`) and link it to a Jira issue.
 4. **Test the Jira Issue Panel:** Open **Apps → ShipGate Context & Confidence** → inspect Context Score, Teamwork Graph lineage, extracted ADR rules, and the **IDE MCP & Brief** tab.
-5. **Test Diff Security & Verification:** In **Verify / Diff Gate**, test pasting a diff containing `localStorage.setItem('refresh_token', rawToken)` to see `[SEC-LOCALSTORAGE]` flagged, then submit clean evidence to flip the gate to `READY TO SHIP (100/100)` and observe the auto-posted Jira comment and `shipgate-ready` label.
+5. **Test Added-Line Diff Security & Verification:** In **Verify / Diff Gate**, test pasting a diff that adds `localStorage.setItem('refresh_token', rawToken)` to see `[SEC-LOCALSTORAGE]` flagged (while removing `-localStorage.setItem(...)` passes cleanly!). Confirm satisfied ACs, preview the gate score, then check **Post Gate Report comment & sync shipgate-* label** to publish to Jira (`READY TO SHIP 100/100`).
 6. **Test SpecDrift:** Edit the Jira issue description or linked Confluence page → reload the issue to see **`SPEC DRIFT`** trigger automatically.
-7. **Test Rovo Agent & MCP:** Open **Rovo Chat** → choose **ShipGate Reviewer** → run *"Audit `<ISSUE-KEY>` build context and acceptance criteria"*, or invoke `ShipGate` tools via **Rovo Studio** / `https://mcp.atlassian.com/v2/mcp`.
-8. **Test Sprint Release Confidence Board:** Open **ShipGate Release Confidence** in the Jira project sidebar and click **Run Project Context Scan**.
+7. **Test Rovo Agent & MCP:** Open **Rovo Chat** → choose **ShipGate Reviewer** → run *"Audit `<ISSUE-KEY>` build context and acceptance criteria"*, or connect an MCP client to `https://mcp.atlassian.com/forge/0e1ba1bb-0e4f-43ff-87e1-969f6238fbbd`.
 
 ---
 

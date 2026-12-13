@@ -20,11 +20,11 @@
 - [ ] Build the deterministic **Context Completeness Score (0–100)** + Acceptance Criteria parser.
 - **Exit Criteria:** Given `SHIP-1`, backend returns a complete structured AI Build Brief JSON.
 
-### **Day 3 (Dec 14) — `rovo:mcp` Server & 4 MCP Tools**
+### **Day 3 (Dec 14) — `rovo:mcp` Server & 5 MCP Tools**
 - [ ] Configure `app.rovo` and `rovo:mcp` in `manifest.yml`.
-- [ ] Implement the 4 action handlers: `get-issue-build-context`, `list-sprint-ready-issues`, `check-adr-compliance`, `verify-ship-readiness`.
-- [ ] Connect your Forge MCP server to **Rovo Studio** and/or an external MCP client (Cursor / Claude Desktop) and test all 4 tools end-to-end.
-- **Exit Criteria:** External/Studio AI agent calls `get_issue_build_context("SHIP-1")` and `verify_ship_readiness(...)` live.
+- [ ] Implement the 5 action handlers: `get-issue-build-context`, `list-sprint-ready-issues`, `check-adr-compliance`, `analyze-code-diff`, `verify-ship-readiness`.
+- [ ] Connect your Forge MCP server (`https://mcp.atlassian.com/forge/<appId>`) to **Rovo Studio** or an external MCP client and test all 5 tools end-to-end.
+- **Exit Criteria:** External/Studio AI agent calls `get-issue-build-context("SHIP-1")` and `verify-ship-readiness(...)` live.
 
 ### **Day 4 (Dec 15) — `rovo:agent` ("ShipGate Reviewer")**
 - [ ] Write `prompts/shipgate-reviewer.md` with crisp persona, guardrails, and step-by-step audit instructions.
@@ -58,7 +58,7 @@
 - [ ] Record 1080p screen capture following `05-JUDGING-DEMO-AND-SUBMISSION-PLAYBOOK.md`.
 - [ ] Keep runtime **3:45 – 4:30** (strictly under 5:00).
 - [ ] Add clean voiceover (English) + captions/subtitles; no copyrighted music.
-- [ ] Upload to YouTube as **Unlisted** or **Public**.
+- [ ] Upload to YouTube as **Public**.
 
 ### **Day 10 (Dec 21 – Dec 22 Morning) — Final Devpost Submission**
 - [ ] Fill out Devpost project page (track: **Apps for Software Teams**, bonus categories selected).

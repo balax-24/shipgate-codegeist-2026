@@ -8,7 +8,7 @@
 
 ## 1. Problem Statement
 
-Engineering teams in 2026 are writing code 3× faster with AI coding agents (Cursor, Claude, Antigravity, Copilot, Rovo Dev), **but shipping with less confidence than ever**:
+Engineering teams are writing code faster than ever with AI coding agents, **but shipping with less confidence than ever**:
 
 1. **Context Fragmentation ("Garbage Context In"):** A Jira ticket rarely contains the full truth. Critical constraints live in linked Confluence Architecture Decision Records (ADRs), parent Epics, sibling tickets, and past regression bugs. Developers copy-paste half a Jira description into their AI IDE, and the agent generates code that violates architectural standards or misses edge cases.
 2. **The Confidence Black Hole ("Blind Shipping"):** Once a developer finishes implementing a ticket, Engineering Managers, Tech Leads, and QA have no fast, structured way to verify: *Were all Acceptance Criteria actually met? Were linked ADRs respected? Are there unaddressed blockers?*
