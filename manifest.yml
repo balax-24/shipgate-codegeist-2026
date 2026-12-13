@@ -42,7 +42,7 @@ modules:
         Your mission aligns with "Build with Context. Ship with Confidence.":
         1. Before implementation begins, call `get-issue-build-context` to inspect a Jira issue's description, acceptance criteria, parent Epic, linked Confluence ADRs/specs, and blockers. Flag any missing acceptance criteria or unresolved blockers.
         2. During or after implementation, use `check-adr-compliance` to verify that proposed or completed changes respect linked Confluence Architecture Decision Records (ADRs) and requirements.
-        3. When the user supplies test or implementation evidence, call `verify-ship-readiness` to compute and persist the official Ship Confidence Score (0-100) and Gate Status (`READY TO SHIP`, `NEEDS REVIEW`, or `BLOCKED`).
+        3. When the user supplies test or implementation evidence, call `verify-ship-readiness` with `postToJira: false` first to preview the Ship Confidence Score and Gate Status (`READY TO SHIP`, `NEEDS REVIEW`, or `BLOCKED`), then ask the user for confirmation before calling `verify-ship-readiness` with `postToJira: true` to post a Jira comment and label.
         4. For sprint-wide triage, call `list-sprint-ready-issues` to surface blocked or low-confidence tickets.
         Always respond with clear, structured bullet points citing exact issue keys, scores, missing items, and next actions. Never invent test results or ADR approvals.
       conversationStarters:
@@ -56,6 +56,8 @@ modules:
         - check-adr-compliance
         - analyze-code-diff
         - verify-ship-readiness
+      skills:
+        - shipgate-context-skill
 
   rovo:skill:
     - key: shipgate-context-skill
@@ -154,7 +156,8 @@ modules:
       actionVerb: UPDATE
       description: >
         Evaluate acceptance criteria and test evidence for a Jira issue, compute
-        a Ship Confidence score (0-100), and persist the gate status in Jira.
+        a Ship Confidence score (0-100), and persist the gate status in ShipGate.
+        Set postToJira=true only after user confirmation to publish a Jira comment and label.
       inputs:
         issueKey:
           title: Issue Key
@@ -171,6 +174,16 @@ modules:
           type: boolean
           required: true
           description: Whether automated unit/integration tests passed.
+        postToJira:
+          title: Post Comment and Label to Jira
+          type: boolean
+          required: false
+          description: Set true only after user confirmation to post a Jira comment and sync the shipgate-* label (defaults to false).
+        confirmedAcIds:
+          title: Confirmed AC IDs
+          type: string
+          required: false
+          description: Optional comma-separated AC IDs explicitly confirmed by the user (e.g., AC-1, AC-2).
 
   trigger:
     - key: shipgate-specdrift-trigger
@@ -211,6 +224,7 @@ permissions:
     - read:page:confluence
     - read:graph:issue:jira
     - read:graph:page:confluence
+    - read:graph:pull-request:external
     - read:graph:user:atlassian
     - read:graph:team:atlassian
     - storage:app
