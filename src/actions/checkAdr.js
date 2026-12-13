@@ -11,12 +11,15 @@ export async function run(payload) {
   }
 
   try {
-    const result = await runAdrComplianceCheck(issueKey, implementationSummary);
+    // Pure read-only GET action
+    const result = await runAdrComplianceCheck(issueKey, implementationSummary, {
+      persist: false,
+    });
     return {
       issueKey: result.issueKey,
       compliant: result.adrCompliance.compliant,
       checkedCount: result.adrCompliance.checkedCount,
-      flaggedRules: result.adrCompliance.flaggedRules,
+      possibleConflicts: result.adrCompliance.possibleConflicts,
       note: result.adrCompliance.note,
       constraintsChecked: result.constraintsChecked,
     };

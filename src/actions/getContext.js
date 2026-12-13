@@ -1,5 +1,4 @@
 import { compileIssueContext } from '../services/contextCompiler.js';
-import { appendIssueAudit } from '../services/storage.js';
 
 export async function run(payload) {
   const issueKey = (payload?.issueKey || payload?.context?.jira?.issueKey || '').trim().toUpperCase();
@@ -10,12 +9,8 @@ export async function run(payload) {
   }
 
   try {
-    const state = await compileIssueContext(issueKey);
-    await appendIssueAudit(issueKey, {
-      source: 'rovo-or-mcp',
-      action: 'get_issue_build_context',
-      summary: `Compiled build context (${state.contextScore}/100, ${state.acceptanceCriteria.length} ACs, ${state.adrConstraints.length} ADR rules)`,
-    });
+    // Pure read-only GET action: compiles live context without mutating Forge KVS
+    const state = await compileIssueContext(issueKey, { persist: false });
 
     return {
       issueKey: state.issueKey,
@@ -30,6 +25,8 @@ export async function run(payload) {
       unresolvedBlockers: state.unresolvedBlockers,
       linkedDocs: state.linkedDocs,
       teamworkGraphUsed: state.teamworkGraphUsed,
+      teamworkGraphQueries: state.teamworkGraphQueries,
+      teamworkGraphErrors: state.teamworkGraphErrors,
       aiBuildBrief: state.aiBuildBrief,
     };
   } catch (err) {

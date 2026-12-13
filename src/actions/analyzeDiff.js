@@ -11,9 +11,13 @@ export async function run(payload) {
   }
 
   try {
-    const result = await runDiffAnalysis(issueKey, diffText, 'rovo-or-mcp');
+    // Pure read-only GET action
+    const result = await runDiffAnalysis(issueKey, diffText, 'rovo-or-mcp', {
+      persist: false,
+    });
     return {
       issueKey: result.issueKey,
+      isUnifiedDiff: result.diffAnalysis.isUnifiedDiff,
       changedFiles: result.diffAnalysis.changedFiles,
       hasTestSignals: result.diffAnalysis.hasTestSignals,
       securityFindings: result.diffAnalysis.securityFindings,
