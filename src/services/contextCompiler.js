@@ -81,7 +81,7 @@ async function fetchTeamworkGraphContext(userApi, cloudId, issueId, confluencePa
 
   if (issueAri) {
     const hierarchyQuery = `
-      query ShipGateHierarchy($id: ID!) {
+      query shipgate_workItemHierarchy($id: ID!) {
         jiraWorkItemHierarchy(id: $id, first: 15) {
           edges {
             node {
@@ -115,7 +115,7 @@ async function fetchTeamworkGraphContext(userApi, cloudId, issueId, confluencePa
     }
 
     const prQuery = `
-      query ShipGateLinkedPRs($id: ID!) {
+      query shipgate_linkedPullRequests($id: ID!) {
         jiraWorkItemLinkedExternalPullRequests(id: $id, first: 10) {
           edges {
             node {
@@ -124,7 +124,6 @@ async function fetchTeamworkGraphContext(userApi, cloudId, issueId, confluencePa
                 title
                 url
                 status
-                reviewStatus
               }
             }
           }
@@ -152,7 +151,7 @@ async function fetchTeamworkGraphContext(userApi, cloudId, issueId, confluencePa
   if (cloudId && confluencePageIds.length > 0) {
     const pageAri = `ari:cloud:confluence:${cloudId}:page/${confluencePageIds[0]}`;
     const ownerQuery = `
-      query ShipGatePageOwners($id: ID!) {
+      query shipgate_pageOwners($id: ID!) {
         confluencePageOwners(id: $id, first: 5) {
           edges {
             node {
