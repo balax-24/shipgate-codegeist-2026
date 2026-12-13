@@ -69,7 +69,9 @@ const IssuePanelApp = () => {
   const [evidence, setEvidence] = useState('');
   const [diffText, setDiffText] = useState('');
   const [testsPassed, setTestsPassed] = useState(true);
-  const [postComment, setPostComment] = useState(true);
+  const [postComment, setPostComment] = useState(false);
+  const [confirmedAcIds, setConfirmedAcIds] = useState([]);
+  const [adrOverrideConfirmed, setAdrOverrideConfirmed] = useState(false);
 
   const loadDashboard = async () => {
     if (!issueKey) return;
@@ -92,6 +94,12 @@ const IssuePanelApp = () => {
     }
   }, [issueKey]);
 
+  const toggleAcConfirm = (acId, checked) => {
+    setConfirmedAcIds((prev) =>
+      checked ? [...new Set([...prev, acId])] : prev.filter((id) => id !== acId)
+    );
+  };
+
   const handleRefreshContext = async () => {
     setBusy(true);
     setError(null);
@@ -110,7 +118,7 @@ const IssuePanelApp = () => {
 
   const handleAnalyzeDiff = async () => {
     if (!diffText.trim()) {
-      setError('Paste a git diff or code summary to analyze.');
+      setError('Paste a unified git diff or code summary to analyze.');
       return;
     }
     setBusy(true);
@@ -120,8 +128,9 @@ const IssuePanelApp = () => {
       const res = await invoke('analyzeDiff', { issueKey, diffText });
       setState(res.state);
       setAudit(res.audit || []);
+      const modeLabel = res.diffAnalysis.isUnifiedDiff ? 'added diff lines' : 'summary text';
       setNotice(
-        `Diff analyzed (${res.diffAnalysis.changedFileCount} files, ${res.diffAnalysis.securityFindings.length} security flags).`
+        `Analyzed ${modeLabel} (${res.diffAnalysis.changedFileCount} files, ${res.diffAnalysis.securityFindings.length} security flags).`
       );
     } catch (err) {
       setError(err.message || 'Diff analysis failed.');
@@ -131,8 +140,8 @@ const IssuePanelApp = () => {
   };
 
   const handleVerify = async () => {
-    if (!evidence.trim()) {
-      setError('Enter implementation or test evidence before verifying.');
+    if (!evidence.trim() && confirmedAcIds.length === 0) {
+      setError('Enter verification evidence or confirm at least one Acceptance Criterion.');
       return;
     }
     setBusy(true);
@@ -141,8 +150,10 @@ const IssuePanelApp = () => {
     try {
       const res = await invoke('verifyReadiness', {
         issueKey,
-        evidenceSummary: evidence,
+        evidenceSummary: evidence || `Confirmed ${confirmedAcIds.join(', ')}`,
         testsPassed,
+        confirmedAcIds,
+        adrOverrideConfirmed,
         postComment,
       });
       setState(res.state);
@@ -150,7 +161,7 @@ const IssuePanelApp = () => {
       setEvidence('');
       const synced = res.state?.jiraSync?.commentPublished
         ? ' Gate Report comment & label synced to Jira.'
-        : '';
+        : ' (Preview saved; check "Post Gate Report" when ready to publish to Jira.)';
       setNotice(`Gate updated to ${res.state.gateStatus} (${res.state.confidenceScore}/100).${synced}`);
     } catch (err) {
       setError(err.message || 'Verification failed.');
@@ -169,6 +180,9 @@ const IssuePanelApp = () => {
       </Box>
     );
   }
+
+  const possibleConflicts =
+    state?.adrCompliance?.possibleConflicts || state?.adrCompliance?.flaggedRules || [];
 
   return (
     <Box padding="space.150">
@@ -251,7 +265,11 @@ const IssuePanelApp = () => {
 
             <TagGroup>
               <Tag
-                text={state.teamworkGraphUsed ? 'Teamwork Graph Active' : 'Jira/Confluence Graph'}
+                text={
+                  state.teamworkGraphUsed
+                    ? `TWG: ${(state.teamworkGraphQueries || []).join(', ')}`
+                    : 'Jira/Confluence Graph'
+                }
                 color={state.teamworkGraphUsed ? 'blue' : 'standard'}
               />
               <Tag text={`${state.acceptanceCriteria?.length || 0} Acceptance Criteria`} />
@@ -293,6 +311,10 @@ const IssuePanelApp = () => {
                           Parent Epic: {state.epic ? `${state.epic.key} — ${state.epic.summary}` : 'None linked'}
                         </Text>
                         <Text>
+                          TWG Hierarchy Nodes: {state.teamworkGraphHierarchy?.length || 0} | Linked PRs:{' '}
+                          {state.linkedPRs?.length || 0}
+                        </Text>
+                        <Text>
                           Linked Confluence Specs/ADRs:{' '}
                           {state.linkedDocs?.length > 0
                             ? state.linkedDocs
@@ -307,9 +329,6 @@ const IssuePanelApp = () => {
                             </Link>
                           ) : null
                         )}
-                        <Text>
-                          Linked PRs (Teamwork Graph): {state.linkedPRs?.length || 0}
-                        </Text>
                         {state.unresolvedBlockers?.length > 0 && (
                           <Text>
                             Blocking Issues:{' '}
@@ -324,12 +343,17 @@ const IssuePanelApp = () => {
                         <Heading as="h4">Acceptance Criteria Checklist</Heading>
                         {(state.acResults?.length > 0 ? state.acResults : state.acceptanceCriteria).map(
                           (ac) => (
-                            <Inline key={ac.id} space="space.100" alignBlock="center">
-                              <Lozenge appearance={ac.verified ? 'success' : 'default'}>
-                                {ac.id}
-                              </Lozenge>
-                              <Text>{ac.text}</Text>
-                            </Inline>
+                            <Stack key={ac.id} space="space.025">
+                              <Inline space="space.100" alignBlock="center">
+                                <Lozenge appearance={ac.verified ? 'success' : 'default'}>
+                                  {ac.id}
+                                </Lozenge>
+                                <Text>{ac.text}</Text>
+                              </Inline>
+                              {ac.quotedEvidence && (
+                                <Text>Evidence: {ac.quotedEvidence}</Text>
+                              )}
+                            </Stack>
                           )
                         )}
                       </Stack>
@@ -353,7 +377,7 @@ const IssuePanelApp = () => {
               <TabPanel>
                 <Box paddingBlockStart="space.150">
                   <Stack space="space.150">
-                    <Heading as="h4">Copy-Ready IDE MCP Prompt (Cursor / Claude / Antigravity)</Heading>
+                    <Heading as="h4">Copy-Ready IDE MCP Prompt</Heading>
                     <CodeBlock text={state.ideMcpPrompt || ''} language="markdown" />
                     <Heading as="h4">Compiled AI-Ready Build Brief</Heading>
                     <CodeBlock text={state.aiBuildBrief || ''} language="markdown" />
@@ -366,10 +390,10 @@ const IssuePanelApp = () => {
                   <Stack space="space.200">
                     <Box xcss={subCardStyle}>
                       <Stack space="space.100">
-                        <Heading as="h4">1. Quick Git Diff & ADR Security Check</Heading>
+                        <Heading as="h4">1. Quick Git Diff & ADR Security Check (Added Lines Only)</Heading>
                         <TextArea
                           name="diffText"
-                          placeholder="Paste unified git diff or changed code summary to check ADR compliance & security hygiene..."
+                          placeholder="Paste unified git diff — only added (+) lines are scanned so removed anti-patterns pass cleanly..."
                           minimumRows={3}
                           value={diffText}
                           onChange={(e) => setDiffText(e.target.value)}
@@ -396,10 +420,39 @@ const IssuePanelApp = () => {
 
                     <Box xcss={subCardStyle}>
                       <Stack space="space.100">
-                        <Heading as="h4">2. Verify Ship Readiness & Sync Jira Gate</Heading>
+                        <Heading as="h4">2. Verify Ship Readiness & Confirm Gate</Heading>
+                        {state.acceptanceCriteria?.length > 0 && (
+                          <Stack space="space.050">
+                            <Text>Confirm satisfied Acceptance Criteria:</Text>
+                            {state.acceptanceCriteria.map((ac) => (
+                              <Checkbox
+                                key={ac.id}
+                                label={`${ac.id}: ${ac.text}`}
+                                isChecked={confirmedAcIds.includes(ac.id)}
+                                onChange={(e) => toggleAcConfirm(ac.id, e.target.checked)}
+                              />
+                            ))}
+                          </Stack>
+                        )}
+
+                        {possibleConflicts.length > 0 && (
+                          <SectionMessage title="Possible ADR Conflicts (Human Review)" appearance="warning">
+                            <Stack space="space.050">
+                              {possibleConflicts.map((c, idx) => (
+                                <Text key={idx}>• {c.reason || c.rule}</Text>
+                              ))}
+                              <Checkbox
+                                label="I reviewed these possible ADR conflicts and confirm remediation is complete"
+                                isChecked={adrOverrideConfirmed}
+                                onChange={(e) => setAdrOverrideConfirmed(e.target.checked)}
+                              />
+                            </Stack>
+                          </SectionMessage>
+                        )}
+
                         <TextArea
                           name="evidence"
-                          placeholder="Summarize implemented changes and which Acceptance Criteria (e.g., AC-1, AC-2) were verified..."
+                          placeholder="Quote test output or implementation evidence for each criterion..."
                           minimumRows={3}
                           value={evidence}
                           onChange={(e) => setEvidence(e.target.value)}
@@ -415,7 +468,7 @@ const IssuePanelApp = () => {
                           onChange={(e) => setPostComment(e.target.checked)}
                         />
                         <Button appearance="primary" onClick={handleVerify} isDisabled={busy}>
-                          {busy ? 'Evaluating...' : 'Verify Ship Readiness'}
+                          {busy ? 'Evaluating...' : postComment ? 'Verify & Publish to Jira' : 'Preview & Save Gate Score'}
                         </Button>
                       </Stack>
                     </Box>

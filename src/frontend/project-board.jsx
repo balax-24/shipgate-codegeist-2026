@@ -58,6 +58,39 @@ const FILTER_OPTIONS = [
   { label: 'Not Scanned', value: 'NOT SCANNED' },
 ];
 
+const SAMPLE_ISSUES = [
+  {
+    issueKey: 'SAMPLE-1',
+    summary: 'Implement OAuth 2.1 refresh token rotation',
+    status: 'In Review',
+    contextScore: 100,
+    confidenceScore: 100,
+    gateStatus: 'READY TO SHIP',
+    specDriftDetected: false,
+    isSample: true,
+  },
+  {
+    issueKey: 'SAMPLE-2',
+    summary: 'Add rate limiting middleware to auth endpoints',
+    status: 'To Do',
+    contextScore: 25,
+    confidenceScore: 0,
+    gateStatus: 'NEEDS REVIEW',
+    specDriftDetected: false,
+    isSample: true,
+  },
+  {
+    issueKey: 'SAMPLE-3',
+    summary: 'Expose session audit webhook for security team',
+    status: 'To Do',
+    contextScore: 60,
+    confidenceScore: 0,
+    gateStatus: 'BLOCKED',
+    specDriftDetected: true,
+    isSample: true,
+  },
+];
+
 const ProjectBoardApp = () => {
   const context = useProductContext();
   const projectKey = context?.extension?.project?.key;
@@ -65,8 +98,11 @@ const ProjectBoardApp = () => {
   const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
+  const [seedingSample, setSeedingSample] = useState(false);
+  const [sampleMode, setSampleMode] = useState(false);
   const [scanningKey, setScanningKey] = useState(null);
   const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [gateFilter, setGateFilter] = useState(FILTER_OPTIONS[0]);
 
@@ -74,6 +110,7 @@ const ProjectBoardApp = () => {
     if (!projectKey) return;
     setLoading(true);
     setError(null);
+    setSampleMode(false);
     try {
       const res = await invoke('getProjectBoard', { projectKey });
       setIssues(res.issues || []);
@@ -93,6 +130,8 @@ const ProjectBoardApp = () => {
   const handleScanAll = async () => {
     setScanning(true);
     setError(null);
+    setNotice(null);
+    setSampleMode(false);
     try {
       const res = await invoke('scanProjectIssues', { projectKey });
       setIssues(res.issues || []);
@@ -104,6 +143,7 @@ const ProjectBoardApp = () => {
   };
 
   const handleScanRow = async (issueKey) => {
+    if (sampleMode) return;
     setScanningKey(issueKey);
     setError(null);
     try {
@@ -113,6 +153,29 @@ const ProjectBoardApp = () => {
       setError(err.message || `Failed to scan ${issueKey}.`);
     } finally {
       setScanningKey(null);
+    }
+  };
+
+  const handleTrySamplePreview = () => {
+    setSampleMode(true);
+    setError(null);
+    setNotice('Showing interactive sample sprint data. Click "Create Sample Jira Issue" to test a real ticket in this project.');
+    setIssues(SAMPLE_ISSUES);
+  };
+
+  const handleCreateSampleIssue = async () => {
+    setSeedingSample(true);
+    setError(null);
+    setNotice(null);
+    setSampleMode(false);
+    try {
+      const res = await invoke('createSampleIssue', { projectKey });
+      setIssues(res.issues || []);
+      setNotice(`Created sample issue ${res.createdKey} with Acceptance Criteria and scanned it!`);
+    } catch (err) {
+      setError(err.message || 'Could not create sample Jira issue.');
+    } finally {
+      setSeedingSample(false);
     }
   };
 
@@ -174,7 +237,9 @@ const ProjectBoardApp = () => {
     key: item.issueKey,
     cells: [
       {
-        content: (
+        content: item.isSample ? (
+          <Text>{item.issueKey}</Text>
+        ) : (
           <Link href={`/browse/${item.issueKey}`} openNewTab>
             {item.issueKey}
           </Link>
@@ -229,9 +294,9 @@ const ProjectBoardApp = () => {
           <Button
             appearance="subtle"
             onClick={() => handleScanRow(item.issueKey)}
-            isDisabled={scanningKey === item.issueKey || scanning}
+            isDisabled={sampleMode || scanningKey === item.issueKey || scanning}
           >
-            {scanningKey === item.issueKey ? 'Scanning...' : 'Scan'}
+            {scanningKey === item.issueKey ? 'Scanning...' : sampleMode ? 'Sample' : 'Scan'}
           </Button>
         ),
       },
@@ -241,14 +306,20 @@ const ProjectBoardApp = () => {
   return (
     <Box padding="space.300">
       <Stack space="space.300">
-        <Inline spread="space-between" alignBlock="center">
+        <Inline spread="space-between" alignBlock="center" shouldWrap>
           <Stack space="space.050">
             <Heading as="h2">ShipGate — Sprint Release Confidence ({projectKey || 'Project'})</Heading>
             <Text>
               Build with Context. Ship with Confidence. Powered by Teamwork Graph, Rovo Agent, Skills & MCP.
             </Text>
           </Stack>
-          <Inline space="space.100">
+          <Inline space="space.100" shouldWrap>
+            <Button appearance="subtle" onClick={handleTrySamplePreview} isDisabled={loading || scanning}>
+              Try a Sample Preview
+            </Button>
+            <Button appearance="subtle" onClick={handleCreateSampleIssue} isDisabled={seedingSample || loading}>
+              {seedingSample ? 'Creating...' : 'Create Sample Jira Issue'}
+            </Button>
             <Button appearance="subtle" onClick={loadBoard} isDisabled={loading || scanning}>
               Refresh
             </Button>
@@ -261,6 +332,12 @@ const ProjectBoardApp = () => {
         {error && (
           <SectionMessage appearance="error">
             <Text>{error}</Text>
+          </SectionMessage>
+        )}
+
+        {notice && (
+          <SectionMessage appearance="information">
+            <Text>{notice}</Text>
           </SectionMessage>
         )}
 
@@ -380,7 +457,14 @@ const ProjectBoardApp = () => {
             rows={rows}
             rowsPerPage={15}
             defaultSortKey="issueKey"
-            emptyView={<Text>No matching issues found in this project.</Text>}
+            emptyView={
+              <Stack space="space.100">
+                <Text>No issues found in this project yet.</Text>
+                <Button appearance="primary" onClick={handleCreateSampleIssue} isDisabled={seedingSample}>
+                  Create Sample Jira Issue
+                </Button>
+              </Stack>
+            }
           />
         )}
       </Stack>
