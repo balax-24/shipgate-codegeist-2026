@@ -10,61 +10,86 @@ import {
   getIssueState,
   saveIssueState,
   appendIssueAudit,
-  getProjectIssueKeys,
 } from './storage.js';
 import { publishGateReportToJira } from './jiraPublisher.js';
 
-export async function runAdrComplianceCheck(issueKey, implementationSummary) {
-  const contextState = await compileIssueContext(issueKey);
+export async function runAdrComplianceCheck(
+  issueKey,
+  implementationSummary,
+  { persist = false } = {}
+) {
+  const contextState = await compileIssueContext(issueKey, { persist });
   const adrResult = evaluateAdrCompliance(contextState.adrConstraints, implementationSummary);
 
-  const updated = await saveIssueState(issueKey, {
-    ...contextState,
-    adrCompliance: adrResult,
-  });
+  if (persist) {
+    const updated = await saveIssueState(issueKey, {
+      ...contextState,
+      adrCompliance: adrResult,
+    });
 
-  await appendIssueAudit(issueKey, {
-    source: 'adr-check',
-    action: 'check_adr_compliance',
-    compliant: adrResult.compliant,
-    summary: adrResult.note,
-  });
+    await appendIssueAudit(issueKey, {
+      source: 'adr-check',
+      action: 'check_adr_compliance',
+      compliant: adrResult.compliant,
+      summary: adrResult.note,
+    });
+
+    return {
+      issueKey,
+      adrCompliance: adrResult,
+      constraintsChecked: contextState.adrConstraints,
+      state: updated,
+    };
+  }
 
   return {
     issueKey,
     adrCompliance: adrResult,
     constraintsChecked: contextState.adrConstraints,
-    state: updated,
+    state: contextState,
   };
 }
 
-export async function runDiffAnalysis(issueKey, diffText, source = 'mcp') {
-  const contextState = await compileIssueContext(issueKey);
+export async function runDiffAnalysis(
+  issueKey,
+  diffText,
+  source = 'mcp',
+  { persist = false } = {}
+) {
+  const contextState = await compileIssueContext(issueKey, { persist });
   const diffAnalysis = analyzeDiffPayload(
     diffText,
     contextState.acceptanceCriteria,
     contextState.adrConstraints
   );
 
-  const updated = await saveIssueState(issueKey, {
-    ...contextState,
-    lastDiffAnalysis: {
-      ...diffAnalysis,
-      analyzedAt: new Date().toISOString(),
-    },
-    adrCompliance: diffAnalysis.adrEvaluation,
-  });
+  if (persist) {
+    const updated = await saveIssueState(issueKey, {
+      ...contextState,
+      lastDiffAnalysis: {
+        ...diffAnalysis,
+        analyzedAt: new Date().toISOString(),
+      },
+      adrCompliance: diffAnalysis.adrEvaluation,
+    });
 
-  await appendIssueAudit(issueKey, {
-    source,
-    action: 'analyze_code_diff',
-    summary: `Diff analyzed (${diffAnalysis.changedFileCount} files, ${diffAnalysis.securityFindings.length} security flags, ADR compliant: ${diffAnalysis.adrEvaluation.compliant})`,
-  });
+    await appendIssueAudit(issueKey, {
+      source,
+      action: 'analyze_code_diff',
+      summary: `Diff analyzed (${diffAnalysis.changedFileCount} files, ${diffAnalysis.securityFindings.length} security flags, ADR compliant: ${diffAnalysis.adrEvaluation.compliant})`,
+    });
+
+    return {
+      issueKey,
+      diffAnalysis,
+      state: updated,
+    };
+  }
 
   return {
     issueKey,
     diffAnalysis,
-    state: updated,
+    state: contextState,
   };
 }
 
@@ -72,11 +97,17 @@ export async function runVerifyShipReadiness({
   issueKey,
   evidenceSummary,
   testsPassed,
+  confirmedAcIds = [],
+  adrOverrideConfirmed = false,
   source = 'mcp',
-  postComment = true,
+  postComment = false,
 }) {
-  const contextState = await compileIssueContext(issueKey);
-  const acEval = evaluateEvidenceAgainstACs(contextState.acceptanceCriteria, evidenceSummary);
+  const contextState = await compileIssueContext(issueKey, { persist: true });
+  const acEval = evaluateEvidenceAgainstACs(
+    contextState.acceptanceCriteria,
+    evidenceSummary,
+    confirmedAcIds
+  );
   const adrEval = evaluateAdrCompliance(contextState.adrConstraints, evidenceSummary);
 
   const confidence = computeShipConfidence({
@@ -84,6 +115,7 @@ export async function runVerifyShipReadiness({
     acCoverageRatio: acEval.coverageRatio,
     testsPassed: Boolean(testsPassed),
     adrCompliant: adrEval.compliant,
+    adrOverrideConfirmed: Boolean(adrOverrideConfirmed),
     unresolvedBlockers: contextState.unresolvedBlockers,
     specDriftDetected: false,
   });
@@ -129,8 +161,8 @@ export async function runVerifyShipReadiness({
 }
 
 /**
- * Fetches recent issues for a Jira project via JQL search and merges any saved
- * ShipGate scores from Forge KVS.
+ * Fetches issues for a Jira project via user-scoped JQL search (`asUser()`).
+ * Throws on failure rather than leaking cached KVS data across permissions.
  */
 export async function listProjectIssuesWithScores(projectKey, maxResults = 25) {
   const userApi = asUser();
@@ -139,15 +171,15 @@ export async function listProjectIssuesWithScores(projectKey, maxResults = 25) {
     route`/rest/api/3/search/jql?jql=${jql}&maxResults=${maxResults}&fields=summary,status,priority,issuetype`
   );
 
-  let jiraIssues = [];
-  if (searchRes.ok) {
-    const data = await searchRes.json();
-    jiraIssues = data.issues || [];
-  } else {
-    const trackedKeys = await getProjectIssueKeys(projectKey);
-    const states = await Promise.all(trackedKeys.map((k) => getIssueState(k)));
-    return states.filter(Boolean);
+  if (!searchRes.ok) {
+    const errText = await searchRes.text().catch(() => '');
+    throw new Error(
+      `Jira project search failed (${searchRes.status}): cannot verify access to project ${projectKey}. ${errText}`
+    );
   }
+
+  const data = await searchRes.json();
+  const jiraIssues = data.issues || [];
 
   const enriched = await Promise.all(
     jiraIssues.map(async (issue) => {

@@ -1,4 +1,4 @@
-import { asUser, getAppContext, route } from '@forge/api';
+import { __getRuntime, asUser, getAppContext, route } from '@forge/api';
 import {
   adfToText,
   stripHtml,
@@ -8,109 +8,186 @@ import {
 import { computeContextScore } from './scoring.js';
 import { getIssueState, saveIssueState, linkPageToIssue } from './storage.js';
 
+async function executeTwgQuery(userApi, queryName, query, variables) {
+  try {
+    const res = await userApi.requestTeamworkGraph(query, variables);
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      const errMsg = `${queryName}: HTTP ${res.status} ${text.slice(0, 200)}`;
+      console.warn('[ShipGate TWG]', errMsg);
+      return { ok: false, data: null, error: errMsg };
+    }
+    const payload = await res.json();
+    if (Array.isArray(payload?.errors) && payload.errors.length > 0) {
+      const errMsg = `${queryName}: GraphQL errors: ${payload.errors.map((e) => e.message).join('; ')}`;
+      console.warn('[ShipGate TWG]', errMsg);
+      return { ok: false, data: payload?.data || null, error: errMsg };
+    }
+    return { ok: true, data: payload?.data || null, error: null };
+  } catch (err) {
+    const errMsg = `${queryName}: ${err.message}`;
+    console.warn('[ShipGate TWG]', errMsg);
+    return { ok: false, data: null, error: errMsg };
+  }
+}
+
+function resolveCloudId(issue) {
+  try {
+    const appCtx = getAppContext();
+    const ctxCloudId = appCtx?.installation?.contexts?.find((c) => c?.cloudId)?.cloudId;
+    if (ctxCloudId) return ctxCloudId;
+  } catch {
+    // ignore outside Forge runtime
+  }
+  try {
+    const runtime = __getRuntime();
+    if (runtime?.contextAri) {
+      const fromAri = String(runtime.contextAri).split('/').pop();
+      if (fromAri) return fromAri;
+    }
+  } catch {
+    // ignore outside Forge runtime
+  }
+  const selfMatch = issue?.self?.match(/\/ex\/jira\/([0-9a-f-]+)\//i);
+  return selfMatch ? selfMatch[1] : null;
+}
+
 /**
- * Queries Atlassian Teamwork Graph for cross-product nodes and linked external PRs.
- * Gracefully degrades if specific curated fields or graph preview edges are absent.
+ * Queries Atlassian Teamwork Graph using verified schema fields:
+ * - jiraWorkItemHierarchy (with ... on JiraWorkItem)
+ * - jiraWorkItemLinkedExternalPullRequests (with ... on ExternalPullRequest)
+ * - confluencePageOwners (with ... on AtlassianUser)
+ * Logs any HTTP or GraphQL errors rather than failing silently.
  */
-async function fetchTeamworkGraphContext(userApi, issueId, issueKey) {
+async function fetchTeamworkGraphContext(userApi, cloudId, issueId, confluencePageIds = []) {
   if (typeof userApi.requestTeamworkGraph !== 'function') {
-    return { available: false, nodes: [], linkedPRs: [], workItem: null, queriesRun: [] };
+    return {
+      available: false,
+      hierarchyItems: [],
+      linkedPRs: [],
+      confluenceOwners: [],
+      queriesRun: [],
+      errors: ['requestTeamworkGraph API not present in runtime'],
+    };
   }
 
   const queriesRun = [];
-  let nodes = [];
+  const errors = [];
+  let hierarchyItems = [];
   let linkedPRs = [];
-  let workItem = null;
-  let available = false;
+  const confluenceOwners = [];
 
-  const appCtx = getAppContext();
-  const cloudId = appCtx?.installContext?.split('/')?.pop();
   const issueAri = cloudId && issueId ? `ari:cloud:jira:${cloudId}:issue/${issueId}` : null;
 
   if (issueAri) {
-    try {
-      const workItemQuery = `
-        query ShipGateWorkItem($id: ID!) {
-          jiraWorkItem(id: $id) {
-            id
-            key
-            summary
-            status {
-              name
-            }
-          }
-        }
-      `;
-      const wiRes = await userApi.requestTeamworkGraph(workItemQuery, { id: issueAri });
-      if (wiRes.ok) {
-        const wiPayload = await wiRes.json();
-        if (!wiPayload?.errors?.length && wiPayload?.data?.jiraWorkItem) {
-          workItem = wiPayload.data.jiraWorkItem;
-          queriesRun.push('jiraWorkItem');
-          available = true;
-        }
-      }
-    } catch {
-      // Optional depending on tenant Teamwork Graph readiness
-    }
-
-    try {
-      const prQuery = `
-        query ShipGateLinkedPRs($id: ID!) {
-          jiraWorkItemLinkedExternalPullRequests(id: $id, first: 10) {
-            edges {
-              node {
+    const hierarchyQuery = `
+      query ShipGateHierarchy($id: ID!) {
+        jiraWorkItemHierarchy(id: $id, first: 15) {
+          edges {
+            node {
+              ... on JiraWorkItem {
                 id
-                title
-                url
-                status
+                key
+                summary
+                webUrl
+                status {
+                  name
+                  statusCategory {
+                    key
+                  }
+                }
               }
             }
           }
         }
-      `;
-      const prRes = await userApi.requestTeamworkGraph(prQuery, { id: issueAri });
-      if (prRes.ok) {
-        const prData = await prRes.json();
-        if (!prData?.errors?.length && prData?.data?.jiraWorkItemLinkedExternalPullRequests) {
-          const edges = prData.data.jiraWorkItemLinkedExternalPullRequests.edges || [];
-          linkedPRs = edges.map((e) => e?.node).filter(Boolean);
-          queriesRun.push('jiraWorkItemLinkedExternalPullRequests');
-          available = true;
-        }
       }
-    } catch {
-      // Curated PR field optional depending on site connectors
+    `;
+    const hierRes = await executeTwgQuery(userApi, 'jiraWorkItemHierarchy', hierarchyQuery, {
+      id: issueAri,
+    });
+    if (hierRes.ok && hierRes.data?.jiraWorkItemHierarchy) {
+      queriesRun.push('jiraWorkItemHierarchy');
+      hierarchyItems = (hierRes.data.jiraWorkItemHierarchy.edges || [])
+        .map((e) => e?.node)
+        .filter((n) => n && n.key);
+    } else if (hierRes.error) {
+      errors.push(hierRes.error);
     }
-  }
 
-  try {
-    const searchQuery = `
-      query ShipGateIssueContext($q: String!) {
-        search(query: $q, first: 10) {
-          nodes {
-            id
-            title
-            type
-            url
+    const prQuery = `
+      query ShipGateLinkedPRs($id: ID!) {
+        jiraWorkItemLinkedExternalPullRequests(id: $id, first: 10) {
+          edges {
+            node {
+              ... on ExternalPullRequest {
+                id
+                title
+                url
+                status
+                reviewStatus
+              }
+            }
           }
         }
       }
     `;
-    const response = await userApi.requestTeamworkGraph(searchQuery, { q: issueKey });
-    if (response.ok) {
-      const payload = await response.json();
-      if (!payload?.errors?.length && payload?.data?.search) {
-        nodes = payload.data.search.nodes || [];
-        queriesRun.push('search');
-        available = true;
-      }
+    const prRes = await executeTwgQuery(
+      userApi,
+      'jiraWorkItemLinkedExternalPullRequests',
+      prQuery,
+      { id: issueAri }
+    );
+    if (prRes.ok && prRes.data?.jiraWorkItemLinkedExternalPullRequests) {
+      queriesRun.push('jiraWorkItemLinkedExternalPullRequests');
+      linkedPRs = (prRes.data.jiraWorkItemLinkedExternalPullRequests.edges || [])
+        .map((e) => e?.node)
+        .filter((n) => n && (n.title || n.url));
+    } else if (prRes.error) {
+      errors.push(prRes.error);
     }
-  } catch {
-    // Keep going with Jira/Confluence REST hydration
+  } else {
+    errors.push('Could not construct issue ARI (missing cloudId or issueId).');
   }
 
-  return { available, nodes, linkedPRs, workItem, queriesRun };
+  if (cloudId && confluencePageIds.length > 0) {
+    const pageAri = `ari:cloud:confluence:${cloudId}:page/${confluencePageIds[0]}`;
+    const ownerQuery = `
+      query ShipGatePageOwners($id: ID!) {
+        confluencePageOwners(id: $id, first: 5) {
+          edges {
+            node {
+              ... on AtlassianUser {
+                id
+                name
+              }
+            }
+          }
+        }
+      }
+    `;
+    const ownerRes = await executeTwgQuery(userApi, 'confluencePageOwners', ownerQuery, {
+      id: pageAri,
+    });
+    if (ownerRes.ok && ownerRes.data?.confluencePageOwners) {
+      queriesRun.push('confluencePageOwners');
+      for (const edge of ownerRes.data.confluencePageOwners.edges || []) {
+        if (edge?.node?.name) {
+          confluenceOwners.push(edge.node.name);
+        }
+      }
+    } else if (ownerRes.error) {
+      errors.push(ownerRes.error);
+    }
+  }
+
+  return {
+    available: queriesRun.length > 0,
+    hierarchyItems,
+    linkedPRs,
+    confluenceOwners,
+    queriesRun,
+    errors,
+  };
 }
 
 function extractConfluencePageIdFromUrl(url = '') {
@@ -204,7 +281,7 @@ export function buildMarkdownBrief({
   if (linkedPRs?.length > 0) {
     lines.push('', '## Linked Pull Requests (Teamwork Graph)');
     for (const pr of linkedPRs) {
-      lines.push(`- **${pr.title || 'PR'}** (${pr.status || 'Open'}) — ${pr.url || ''}`);
+      lines.push(`- **${pr.title || 'PR'}** (${pr.status || 'OPEN'}) — ${pr.url || ''}`);
     }
   }
 
@@ -219,10 +296,11 @@ export function buildMarkdownBrief({
 }
 
 /**
- * Compiles complete build context for a Jira issue, checks SpecDrift, saves context
- * state to Forge KVS, and returns the structured brief + confidence gate state.
+ * Compiles complete build context for a Jira issue and checks SpecDrift.
+ * When `persist` is false (used by read-only GET actions), returns the compiled
+ * state without mutating Forge KVS.
  */
-export async function compileIssueContext(issueKey) {
+export async function compileIssueContext(issueKey, { persist = true } = {}) {
   const userApi = asUser();
 
   const issueRes = await userApi.requestJira(
@@ -238,7 +316,6 @@ export async function compileIssueContext(issueKey) {
   const summary = fields.summary || issueKey;
   const status = fields.status?.name || 'Unknown';
   const priority = fields.priority?.name || 'Medium';
-  const assignee = fields.assignee?.displayName || 'Unassigned';
 
   const descriptionText = typeof fields.description === 'string'
     ? fields.description
@@ -275,10 +352,9 @@ export async function compileIssueContext(issueKey) {
     }
   }
 
-  const [remoteLinksRes, twgResult] = await Promise.all([
-    userApi.requestJira(route`/rest/api/3/issue/${issueKey}/remotelink`),
-    fetchTeamworkGraphContext(userApi, issue.id, issueKey),
-  ]);
+  const remoteLinksRes = await userApi.requestJira(
+    route`/rest/api/3/issue/${issueKey}/remotelink`
+  );
 
   const linkedDocsMap = new Map();
   if (remoteLinksRes.ok) {
@@ -293,23 +369,25 @@ export async function compileIssueContext(issueKey) {
     }
   }
 
-  for (const node of twgResult.nodes || []) {
-    const pageId = extractConfluencePageIdFromUrl(node.url || '');
-    if (pageId && !linkedDocsMap.has(pageId)) {
-      linkedDocsMap.set(pageId, {
-        id: pageId,
-        title: node.title || 'Teamwork Graph Document',
-        url: node.url || '',
-        source: 'teamwork-graph',
-      });
-    }
-  }
+  const confluencePageIds = [...linkedDocsMap.values()]
+    .map((d) => d.id)
+    .filter(Boolean);
+
+  const cloudId = resolveCloudId(issue);
+  const twgResult = await fetchTeamworkGraphContext(
+    userApi,
+    cloudId,
+    issue.id,
+    confluencePageIds
+  );
 
   const linkedDocs = [];
   const adrConstraints = [];
   for (const doc of linkedDocsMap.values()) {
     if (doc.id) {
-      await linkPageToIssue(doc.id, issueKey);
+      if (persist) {
+        await linkPageToIssue(doc.id, issueKey);
+      }
       const details = await fetchConfluencePageDetails(userApi, doc.id, doc.title);
       if (details) {
         linkedDocs.push({
@@ -340,7 +418,6 @@ export async function compileIssueContext(issueKey) {
 
   const previous = await getIssueState(issueKey);
 
-  // Detect SpecDrift automatically if verified spec/Confluence docs changed since verification
   let specDriftDetected = previous?.specDriftDetected || false;
   let specDriftReason = previous?.specDriftReason || null;
 
@@ -377,7 +454,7 @@ export async function compileIssueContext(issueKey) {
   const ideMcpPrompt = `Use the ShipGate MCP Server tools to implement ${issueKey} cleanly:
 1. Call get-issue-build-context(issueKey: "${issueKey}") to retrieve all Acceptance Criteria and Confluence ADR guardrails.
 2. Implement the changes and run tests, then call analyze-code-diff(issueKey: "${issueKey}", diffText: "<git diff>").
-3. Finally call verify-ship-readiness(issueKey: "${issueKey}", evidenceSummary: "<verified ACs>", testsPassed: true).`;
+3. Preview readiness with verify-ship-readiness(issueKey: "${issueKey}", evidenceSummary: "<verified ACs>", testsPassed: true, postToJira: false), then confirm before setting postToJira: true.`;
 
   const resolvedGateStatus =
     unresolvedBlockers.length > 0
@@ -386,13 +463,12 @@ export async function compileIssueContext(issueKey) {
         ? 'NEEDS REVIEW'
         : previous?.gateStatus || 'NEEDS REVIEW';
 
-  const nextState = await saveIssueState(issueKey, {
+  const compiledState = {
     issueKey,
     projectKey,
     summary,
     status,
     priority,
-    assignee,
     contextScore,
     contextBreakdown: breakdown,
     warnings,
@@ -412,7 +488,10 @@ export async function compileIssueContext(issueKey) {
     epic,
     teamworkGraphUsed: twgResult.available,
     teamworkGraphQueries: twgResult.queriesRun,
-    teamworkGraphNodeCount: twgResult.nodes.length,
+    teamworkGraphNodeCount: twgResult.hierarchyItems.length + twgResult.linkedPRs.length,
+    teamworkGraphHierarchy: twgResult.hierarchyItems,
+    teamworkGraphOwners: twgResult.confluenceOwners,
+    teamworkGraphErrors: twgResult.errors,
     contextFingerprint,
     verifiedFingerprint: previous?.verifiedFingerprint || null,
     specDriftDetected,
@@ -426,7 +505,11 @@ export async function compileIssueContext(issueKey) {
     lastEvidenceSummary: previous?.lastEvidenceSummary || null,
     aiBuildBrief,
     ideMcpPrompt,
-  });
+  };
 
-  return nextState;
+  if (!persist) {
+    return compiledState;
+  }
+
+  return await saveIssueState(issueKey, compiledState);
 }

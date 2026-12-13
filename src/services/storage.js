@@ -1,9 +1,11 @@
-import { kvs } from '@forge/kvs';
+import { kvs, WhereConditions } from '@forge/kvs';
 
 const ISSUE_STATE_KEY = (issueKey) => `issue:${issueKey}:state`;
 const ISSUE_AUDIT_KEY = (issueKey) => `issue:${issueKey}:audit`;
-const PROJECT_INDEX_KEY = (projectKey) => `project:${projectKey}:index`;
-const PAGE_ISSUES_KEY = (pageId) => `page:${pageId}:issues`;
+const PROJECT_IDX_PREFIX = (projectKey) => `projidx:${projectKey}:`;
+const PROJECT_IDX_KEY = (projectKey, issueKey) => `projidx:${projectKey}:${issueKey}`;
+const PAGE_IDX_PREFIX = (pageId) => `pageidx:${pageId}:`;
+const PAGE_IDX_KEY = (pageId, issueKey) => `pageidx:${pageId}:${issueKey}`;
 
 export async function getIssueState(issueKey) {
   return (await kvs.get(ISSUE_STATE_KEY(issueKey))) || null;
@@ -39,42 +41,46 @@ export async function getIssueAudit(issueKey) {
   return (await kvs.get(ISSUE_AUDIT_KEY(issueKey))) || [];
 }
 
+/**
+ * Race-free per-issue index write (replaces shared array read-modify-write).
+ */
 export async function addIssueToProjectIndex(projectKey, issueKey) {
-  const current = (await kvs.get(PROJECT_INDEX_KEY(projectKey))) || [];
-  if (!current.includes(issueKey)) {
-    const updated = [...current, issueKey];
-    await kvs.set(PROJECT_INDEX_KEY(projectKey), updated);
-    return updated;
-  }
-  return current;
+  if (!projectKey || !issueKey) return;
+  await kvs.set(PROJECT_IDX_KEY(projectKey, issueKey), { issueKey });
 }
 
 export async function getProjectIssueKeys(projectKey) {
-  return (await kvs.get(PROJECT_INDEX_KEY(projectKey))) || [];
+  if (!projectKey) return [];
+  const res = await kvs
+    .query()
+    .where('key', WhereConditions.beginsWith(PROJECT_IDX_PREFIX(projectKey)))
+    .limit(50)
+    .getMany();
+  return (res?.results || []).map((r) => r?.value?.issueKey).filter(Boolean);
 }
 
+/**
+ * Race-free per-page-issue mapping write.
+ */
 export async function linkPageToIssue(pageId, issueKey) {
-  if (!pageId || !issueKey) return [];
-  const key = PAGE_ISSUES_KEY(String(pageId));
-  const current = (await kvs.get(key)) || [];
-  if (!current.includes(issueKey)) {
-    const updated = [...current, issueKey];
-    await kvs.set(key, updated);
-    return updated;
-  }
-  return current;
+  if (!pageId || !issueKey) return;
+  await kvs.set(PAGE_IDX_KEY(String(pageId), issueKey), { issueKey });
 }
 
 export async function getIssuesForPage(pageId) {
   if (!pageId) return [];
-  return (await kvs.get(PAGE_ISSUES_KEY(String(pageId)))) || [];
+  const res = await kvs
+    .query()
+    .where('key', WhereConditions.beginsWith(PAGE_IDX_PREFIX(String(pageId))))
+    .limit(50)
+    .getMany();
+  return (res?.results || []).map((r) => r?.value?.issueKey).filter(Boolean);
 }
 
 export async function markIssueSpecDrift(issueKey, reason, source = 'trigger') {
   const existing = await getIssueState(issueKey);
   if (!existing) return null;
 
-  // Never downgrade twice for the same timestamped event if already flagged
   const updated = await saveIssueState(issueKey, {
     ...existing,
     specDriftDetected: true,
